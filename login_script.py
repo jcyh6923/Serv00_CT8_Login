@@ -12,6 +12,7 @@ from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.options import Options
 from datetime import datetime, timedelta
 import random
+from urllib.parse import urlparse
 
 # -------------------- 日志配置 --------------------
 logging.basicConfig(
@@ -19,6 +20,17 @@ logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
+
+
+def _mask_proxy_url(url: str) -> str:
+    """隐藏代理地址中的账号密码，只显示协议和主机端口（用于日志）。"""
+    try:
+        parsed = urlparse(url)
+        host = parsed.hostname or ''
+        port = f':{parsed.port}' if parsed.port else ''
+        return f'{parsed.scheme}://{host}{port}'
+    except Exception:
+        return '已设置'
 
 # -------------------- Telegram 消息 --------------------
 TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN')
@@ -62,6 +74,8 @@ class Serv00LoginBot:
         self.wait = None
         headless_env = os.environ.get('HEADLESS', 'true').lower()
         self.headless = headless_env in ['1', 'true', 'yes']
+        # 可选代理：workflow 在 NODE_LINK 设置时传入，如 socks5://127.0.0.1:1080
+        self.proxy_url = os.environ.get('PROXY_URL', '').strip() or None
 
     def setup_driver(self):
         chrome_options = Options()
@@ -69,6 +83,9 @@ class Serv00LoginBot:
         chrome_options.add_argument('--disable-dev-shm-usage')
         chrome_options.add_argument('--disable-gpu')
         chrome_options.add_argument('--window-size=1920,1080')
+        if self.proxy_url:
+            chrome_options.add_argument(f'--proxy-server={self.proxy_url}')
+            logger.info('🌐 Chrome 将通过代理访问: %s', _mask_proxy_url(self.proxy_url))
         if self.headless:
             chrome_options.add_argument('--headless=new')
         chrome_options.add_experimental_option("excludeSwitches", ["enable-automation"])
