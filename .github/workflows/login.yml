@@ -33,11 +33,42 @@ jobs:
           python -m pip install --upgrade pip
           pip install selenium requests webdriver-manager chromedriver-binary-auto
 
+      - name: 安装 sing-box 并启动节点代理 (NODE_LINK 可选)
+        env:
+          NODE_LINK: ${{ secrets.NODE_LINK }}
+        run: |
+          if [ -z "$NODE_LINK" ]; then
+            echo "未设置 NODE_LINK，直连登录"
+            exit 0
+          fi
+          SINGBOX_VERSION="v1.14.6"
+          SINGBOX_TARBALL="sing-box-${SINGBOX_VERSION#v}-linux-amd64.tar.gz"
+          curl -sL -o /tmp/sing-box.tar.gz "https://github.com/SagerNet/sing-box/releases/download/${SINGBOX_VERSION}/${SINGBOX_TARBALL}"
+          tar -xzf /tmp/sing-box.tar.gz -C /tmp
+          sudo install -m 755 "/tmp/sing-box-${SINGBOX_VERSION#v}-linux-amd64/sing-box" /usr/local/bin/sing-box
+          sing-box version
+          python setup_proxy.py || { echo "节点链接解析失败，本次回退直连"; exit 0; }
+          [ -f sing-box-config.json ] || { echo "未生成代理配置，本次直连"; exit 0; }
+          sing-box check -c sing-box-config.json || { echo "sing-box 配置校验失败，本次回退直连"; exit 0; }
+          nohup sing-box run -c sing-box-config.json > sing-box.log 2>&1 &
+          for i in $(seq 1 15); do
+            if curl -s -m 5 -x socks5h://127.0.0.1:1080 https://api.ipify.org >/dev/null; then
+              echo "节点代理已就绪"
+              echo "PROXY_URL=socks5://127.0.0.1:1080" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "代理启动失败或连不通，本次回退直连"
+          cat sing-box.log || true
+          exit 0
+
       - name: 运行登录脚本
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           ACCOUNTS_JSON: ${{ secrets.ACCOUNTS_JSON }}
+          PROXY_URL: ${{ env.PROXY_URL }}
         run: python login_script.py
 
       - name: 上传截图
