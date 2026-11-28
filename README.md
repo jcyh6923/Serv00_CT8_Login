@@ -106,4 +106,18 @@
 - **保密性**: Secrets 是敏感信息，请确保不要将它们泄露到公共代码库或未授权的人员。
 - **更新和删除**: 如果需要更新或删除 Secrets，可以通过仓库的 Secrets 页面进行管理。
 
+### 可选：通过代理节点登录（NODE_LINK）
+
+如果想让登录流量走你自己的代理节点（例如换个出口 IP），可以加一个可选的 Secret：
+
+- `NODE_LINK`: 代理节点链接，支持 `vless://`、`vmess://`、`trojan://`、`hysteria2://`、`anytls://`，例如 `vless://uuid@host:443?encryption=none&security=tls&sni=example.com&type=ws&path=%2Fvless#name`。
+
+工作原理：工作流检测到 `NODE_LINK` 后，会安装 sing-box（v1.14.6），用 `setup_proxy.py` 把链接转成本地代理（`127.0.0.1:1080`），再让 Chrome 走这个代理登录。不填 `NODE_LINK` 时保持原来的直连方式不变。
+
+注意：
+
+- 节点挂了、连不通或链接格式不对时，本次运行会自动回退直连，不会因此导致登录任务失败。
+- 登录 IP 会变成节点的出口 IP，尽量用自己独享的节点；多人共用的节点出口 IP 可能被 serv00 / CT8 风控。
+- 只有 Chrome 的登录流量走代理，Telegram 通知仍直连。
+
 通过以上步骤，你就可以成功将代码 fork 到你的仓库下并运行它了。如果需要进一步的帮助或有其他问题，请随时告知！
